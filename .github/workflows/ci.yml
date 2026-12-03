@@ -21,4 +21,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
-      - run: pnpm build
+      - name: Build (staging config, same path as docs/DEPLOY.md)
+        run: pnpm build
+        env:
+          CLOUDFLARE_ENV: staging
