@@ -1,0 +1,58 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Top level = local development only (AGENTS.md: local / staging /
+  // production DBs stay separated; never develop against production).
+  // The zero id is intentional: `wrangler dev --local` uses on-disk D1
+  // storage, and a remote call against the top level fails instead of
+  // touching a real database. Deploy with an explicit environment:
+  //   wrangler deploy --env staging | --env production
+  "name": "knowledge-stream",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-10-01",
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "knowledge-stream-local",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "env": {
+    "staging": {
+      "name": "knowledge-stream-staging",
+      "vars": {
+        "ACCESS_TEAM_DOMAIN": "https://delicate-hat-b1ef.cloudflareaccess.com",
+        "ACCESS_AUD": "172f37316986fa88663b15f3268308ff0a1a4bec5354e7ca1e0c852aceaa2525",
+        "ACCESS_ADMIN_EMAILS": "luke0703.icloud.com@gmail.com"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "knowledge-stream-staging",
+          "database_id": "2c7c38e8-d350-443c-b8f0-7077de0a3649",
+          "migrations_dir": "migrations"
+        }
+      ]
+    },
+    "production": {
+      "name": "knowledge-stream",
+      "vars": {
+        "ACCESS_TEAM_DOMAIN": "https://delicate-hat-b1ef.cloudflareaccess.com",
+        "ACCESS_AUD": "1dbb1392bd87680054534116d3ca74836e87d2ae1b72cf5b42f868a5a8f9162f",
+        "ACCESS_ADMIN_EMAILS": "luke0703.icloud.com@gmail.com"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "knowledge-stream",
+          "database_id": "12ac0b95-a836-450d-b0ae-d73b3b0dfe7a",
+          "migrations_dir": "migrations"
+        }
+      ]
+    }
+  }
+}
