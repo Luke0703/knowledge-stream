@@ -10,7 +10,7 @@
 - 対象の指定:
   - ローカルDB: `--local` を付ける（`wrangler dev` / vite 開発で使う `.wrangler/state` のDB）。
   - リモートDB（staging / production）: `--remote` を付ける。**リモートへの復元は本番データに直接影響するため、必ず Kazuki の承認のもとで実施する**（AGENTS.md の規約）。
-- 現状の `wrangler.jsonc` は単一環境で、`database_id` はプレースホルダのまま。実環境（staging / production）を構築したら、環境ごとのDB名とIDをこの文書に追記すること。
+- `wrangler.jsonc` は local / staging / production の環境分離済み（2026-11-30 時点）。環境ごとのDB名とIDは `wrangler.jsonc` の `env` ブロックと `docs/DEPLOY.md` の対応表を参照すること。エクスポート時は対象環境（`--env staging` / `--env production`）の指定を取り違えないこと。
 - エクスポートされるSQLにはスキーマ（CREATE TABLE）と全データ、さらに `d1_migrations` テーブルの内容まで含まれる。そのまま空のDBへ流し込めば、migration 適用済み状態ごと復元できる。
 - feedback テーブルの `client_hash` は HMAC 化済みの値であり、生の匿名クライアントIDはバックアップにも含まれない。ただし運営データであることに変わりはないので、バックアップファイルの取り扱いには注意する。
 

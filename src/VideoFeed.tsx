@@ -53,6 +53,7 @@ export function VideoFeed({ videos, preloadAdjacent = true, coordinator: coordin
     }
   }, [active, videos, onActiveVideo])
   const [center, setCenter] = useState(0)
+  const [notInterestedConfirmId, setNotInterestedConfirmId] = useState<string | null>(null)
   const [previousPlayers, setPreviousPlayers] = useState<number[]>([])
   const mounted = retainedPlayers(center, videos.length, previousPlayers, preloadAdjacent)
   useEffect(() => {
@@ -360,6 +361,10 @@ export function VideoFeed({ videos, preloadAdjacent = true, coordinator: coordin
 
   const currentIndex = videos.length ? Math.min(center, videos.length - 1) : 0
   const currentVideo = videos[currentIndex]
+  // Dismiss the confirmation when leaving its video, even if the user swipes back later.
+  if (notInterestedConfirmId !== null && notInterestedConfirmId !== currentVideo?.id) {
+    setNotInterestedConfirmId(null)
+  }
 
   if (!videos.length) return <main className="empty-state">表示できる動画がありません。</main>
 
@@ -387,12 +392,26 @@ export function VideoFeed({ videos, preloadAdjacent = true, coordinator: coordin
         <button onClick={() => navigate(center + 1)} disabled={center === videos.length - 1}>次へ ↓</button></div>
       {(onToggleSaved || onNotInterested || onFeedback) && <div className="feed-actions">
         {onToggleSaved && currentVideo && <button aria-pressed={savedVideoIds?.has(currentVideo.id) ?? false} onClick={() => onToggleSaved(currentVideo)}>{(savedVideoIds?.has(currentVideo.id) ?? false) ? '保存済み' : '保存'}</button>}
-        {onNotInterested && currentVideo && <button onClick={() => onNotInterested(currentVideo)}>興味なし</button>}
+        {onNotInterested && currentVideo && <button onClick={() => setNotInterestedConfirmId(currentVideo.id)}>興味なし</button>}
         {onFeedback && currentVideo && <>
           <button aria-pressed={feedbackSent?.helpful.has(currentVideo.id) ?? false} disabled={feedbackSent?.helpful.has(currentVideo.id) ?? false} onClick={() => onFeedback(currentVideo, 'helpful')}>{feedbackSent?.helpful.has(currentVideo.id) ? '役立った ✓' : '役立った'}</button>
           <button aria-pressed={feedbackSent?.wrongCategory.has(currentVideo.id) ?? false} disabled={feedbackSent?.wrongCategory.has(currentVideo.id) ?? false} onClick={() => onFeedback(currentVideo, 'wrong_category')}>{feedbackSent?.wrongCategory.has(currentVideo.id) ? '分類が違う ✓' : '分類が違う'}</button>
         </>}
       </div>}
     </section>
+    {onNotInterested && currentVideo && notInterestedConfirmId === currentVideo.id && <div className="popup-backdrop" onClick={event => {
+      if (event.target === event.currentTarget) setNotInterestedConfirmId(null)
+    }}>
+      <div className="popup-dialog" role="dialog" aria-modal="true" aria-label="興味なしの確認">
+        <p>この動画を興味なしにしますか？</p>
+        <div className="popup-actions">
+          <button onClick={() => {
+            onNotInterested(currentVideo)
+            setNotInterestedConfirmId(null)
+          }}>興味なしにする</button>
+          <button onClick={() => setNotInterestedConfirmId(null)}>やめる</button>
+        </div>
+      </div>
+    </div>}
   </>
 }

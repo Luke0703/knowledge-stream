@@ -24,12 +24,8 @@ export function SingleYouTubePlayer({ videos, coordinator }: {
 }) {
   const host = useRef<HTMLDivElement>(null)
   const [attempt, setAttempt] = useState(0)
-  const [displayIndex, setDisplayIndex] = useState(() => coordinator.getDisplayIndex())
-  const [status, setStatus] = useState('YouTubeを読み込み中…')
   const [error, setError] = useState<string | null>(null)
-  const [blocked, setBlocked] = useState(false)
-  const [slow, setSlow] = useState(false)
-  const [canRequestPlay, setCanRequestPlay] = useState(false)
+  const [displayIndex, setDisplayIndex] = useState(() => coordinator.getDisplayIndex())
 
   // The layer follows the coordinator's display index (commit-driven,
   // synchronous with the switch — not the feed's async React state).
@@ -42,13 +38,6 @@ export function SingleYouTubePlayer({ videos, coordinator }: {
   useEffect(() => {
     let cancelled = false
     let player: YT.Player | undefined
-    let readyTimeout: number | undefined
-    let bufferTimeout: number | undefined
-    const clearBufferWait = () => {
-      clearTimeout(bufferTimeout)
-      bufferTimeout = undefined
-      setSlow(false)
-    }
     const control: SinglePlayerControl = {
       pauseVideo: () => player!.pauseVideo(),
       playVideo: () => player!.playVideo(),
@@ -78,27 +67,15 @@ export function SingleYouTubePlayer({ videos, coordinator }: {
     }
     const unsubscribeGate = coordinator.subscribeGate(applyGate)
     setError(null)
-    setBlocked(false)
-    setSlow(false)
-    setCanRequestPlay(false)
-    setStatus('YouTubeを読み込み中…')
     // Same construction delay as the per-card players: a mount torn
     // down immediately (StrictMode, rapid remount) creates nothing.
     const startTimeout = window.setTimeout(() => {
       void loadYouTubeApi().then(api => {
         if (cancelled) return
-        setStatus('プレーヤーを準備中…')
-        readyTimeout = window.setTimeout(() => {
-          if (!cancelled) setError('プレーヤーの応答がありません。通信を確認して再試行してください。')
-        }, 15_000)
         player = new api.Player(iframeId, {
           events: {
             onReady: event => {
               if (cancelled) return
-              clearTimeout(readyTimeout)
-              setError(null)
-              setCanRequestPlay(true)
-              setStatus('準備完了。再生されない場合はYouTubeの再生ボタンを押してください。')
               player = event.target
               applyGate()
               coordinator.registerPlayer(control, 0)
@@ -107,45 +84,32 @@ export function SingleYouTubePlayer({ videos, coordinator }: {
               if (cancelled) return
               countPlayerWork('stateEvents')
               coordinator.onStateChange(event.data)
-              setCanRequestPlay(event.data !== 1 && event.data !== 3)
-              if (event.data === 3 && coordinator.canPlay(coordinator.getDisplayIndex())) {
-                if (bufferTimeout === undefined) bufferTimeout = window.setTimeout(() => {
-                  if (!cancelled && coordinator.canPlay(coordinator.getDisplayIndex())) setSlow(true)
-                }, 12_000)
-              } else clearBufferWait()
-              if (event.data === 1 || event.data === 3) setBlocked(false)
-              const states: Record<number, string> = {
-                [-1]: '再生待機中', 0: '再生終了。最初からループ再生します。',
-                1: '再生中', 2: '一時停止中', 3: '動画を読み込み中…', 5: '再生待機中',
-              }
-              setStatus(states[event.data] ?? '再生待機中')
+              // A video that actually loads/plays supersedes an earlier
+              // error (e.g. the user swiped away from a broken video):
+              // the overlay must not stay up over a working player.
+              if (event.data === 1 || event.data === 3) setError(null)
             },
             onAutoplayBlocked: () => {
               if (cancelled) return
-              clearBufferWait()
               coordinator.onAutoplayBlocked()
-              setBlocked(true)
-              setStatus('音声付きの自動再生は許可されませんでした。「再生する」を押してください。')
             },
             onError: event => {
               if (cancelled) return
-              clearBufferWait()
-              setBlocked(false)
-              clearTimeout(readyTimeout)
               setError(errorMessage(event.data))
             },
           },
         })
       }).catch(() => {
-        if (!cancelled) setError('YouTubeを読み込めません。通信やコンテンツブロッカーを確認してください。')
+        // A failed API load or player construction leaves the coordinator
+        // unregistered; surface it instead of stranding the user on a
+        // silent blank area (2026-12-02 Safari investigation follow-up).
+        if (!cancelled) setError('動画を読み込めませんでした。通信やコンテンツブロッカーを確認して再試行してください。')
       })
     }, 150)
     return () => {
       cancelled = true
       unsubscribeGate()
       clearTimeout(startTimeout)
-      clearTimeout(readyTimeout)
-      clearTimeout(bufferTimeout)
       if (player) {
         coordinator.unregisterPlayer(control)
         player.destroy()
@@ -156,15 +120,19 @@ export function SingleYouTubePlayer({ videos, coordinator }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coordinator, attempt])
 
-  const actionable = Boolean(error || slow || ((blocked || canRequestPlay) && coordinator.canPlay(displayIndex)))
   return <div className="single-player-layer" style={{ transform: `translateY(${displayIndex * 100}%)` }}>
     <div className="player-slot single-player-slot">
       <div className="player-surface" ref={host} />
-      <div className="player-status" data-actionable={actionable} role="status" aria-live="polite">
-        <span>{error ?? (slow ? '動画の読み込みが長引いています。再読み込みか次へをお試しください。' : status)}</span>
-        {(error || slow) ? <button onClick={() => setAttempt(n => n + 1)}>{error ? '再試行' : '再読み込み'}</button>
-          : (blocked || canRequestPlay) && <button disabled={!coordinator.canPlay(displayIndex)} onClick={() => coordinator.play(displayIndex)}>再生する</button>}
-      </div>
+      {/* Error surface (restored 2026-12-02, minimal): rendered ONLY in
+          the failed state, as an overlay inside the slot — it never
+          enters the layout flow, so the video position cannot shift
+          (the §3.1.1 status row stays removed). In this state there is
+          no working YouTube UI to obscure; the overlay replaces the
+          dead iframe area and offers the only recovery action. */}
+      {error && <div className="player-error" role="alert">
+        <span>{error}</span>
+        <button type="button" onClick={() => setAttempt(n => n + 1)}>再試行</button>
+      </div>}
     </div>
   </div>
 }

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { VideoFeed } from '../src/VideoFeed'
 import { testVideos } from '../src/videos'
@@ -48,12 +48,53 @@ it('reports save and not-interested actions with the current video and reflects 
   expect(save.getAttribute('aria-pressed')).toBe('false')
   fireEvent.click(save)
   expect(onToggleSaved).toHaveBeenCalledExactlyOnceWith(testVideos[0])
-  fireEvent.click(screen.getByRole('button', { name: '興味なし' }))
+  const notInterested = screen.getByRole('button', { name: '興味なし' })
+  fireEvent.click(notInterested)
+  expect(onNotInterested).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: '興味なし' })).toBe(notInterested)
+  const dialog = screen.getByRole('dialog', { name: '興味なしの確認' })
+  fireEvent.click(within(dialog).getByText('この動画を興味なしにしますか？'))
+  expect(screen.getByRole('dialog')).toBe(dialog)
+  fireEvent.click(within(dialog).getByRole('button', { name: '興味なしにする' }))
   expect(onNotInterested).toHaveBeenCalledExactlyOnceWith(testVideos[0])
+  expect(screen.queryByRole('dialog')).toBeNull()
   view.rerender(<VideoFeed {...props} savedVideoIds={new Set([testVideos[0].id])} />)
   expect(screen.getByRole('button', { name: '保存済み' }).getAttribute('aria-pressed')).toBe('true')
   view.rerender(<VideoFeed {...props} savedVideoIds={new Set()} />)
   expect(screen.getByRole('button', { name: '保存' }).getAttribute('aria-pressed')).toBe('false')
+})
+
+it('cancels not-interested confirmation and keeps the action available', () => {
+  const onNotInterested = vi.fn()
+  render(<VideoFeed videos={testVideos} onNotInterested={onNotInterested} />)
+  fireEvent.click(screen.getByRole('button', { name: '興味なし' }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'やめる' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(onNotInterested).not.toHaveBeenCalled()
+  expect(screen.queryByRole('button', { name: '興味なし' })).not.toBeNull()
+})
+
+it('dismisses not-interested confirmation when clicking the backdrop', () => {
+  const onNotInterested = vi.fn()
+  const { container } = render(<VideoFeed videos={testVideos} onNotInterested={onNotInterested} />)
+  fireEvent.click(screen.getByRole('button', { name: '興味なし' }))
+  fireEvent.click(container.querySelector('.popup-backdrop')!)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(onNotInterested).not.toHaveBeenCalled()
+})
+
+it('dismisses not-interested confirmation when the current video changes', () => {
+  const onNotInterested = vi.fn()
+  render(<VideoFeed videos={testVideos} onNotInterested={onNotInterested} />)
+  fireEvent.click(screen.getByRole('button', { name: '興味なし' }))
+  const feed = screen.getByRole('main', { name: '動画フィード' })
+  position = 1
+  fireEvent.scroll(feed)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  position = 0
+  fireEvent.scroll(feed)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(onNotInterested).not.toHaveBeenCalled()
 })
 
 it('reports the settled active video once across a rerender with the same props', () => {

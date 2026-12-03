@@ -1,4 +1,4 @@
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { SingleYouTubePlayer } from '../src/player/SingleYouTubePlayer'
 import { SinglePlaybackCoordinator } from '../src/player/SinglePlaybackCoordinator'
@@ -96,4 +96,51 @@ it('applies the gate to the single iframe as playback state changes', async () =
   expect(instance.iframe.style.pointerEvents).toBe('auto') // Round 11: a user pause keeps the official UI reachable for tap-to-resume.
   act(() => coordinator.noteScrollStarted())
   expect(instance.iframe.style.pointerEvents).toBe('none') // The next swipe closes it.
+})
+
+it('surfaces an error with retry when the YouTube API fails to load, without a status row', async () => {
+  vi.mocked(loadYouTubeApi).mockRejectedValueOnce(new Error('network blocked'))
+  const { view } = setup()
+  await flush()
+  expect(instances).toHaveLength(0)
+  expect(view.container.querySelector('.player-status')).toBeNull()
+  expect(view.getByText(/動画を読み込めませんでした/)).toBeTruthy()
+  // Retry re-runs the mount attempt: the API loads this time and the
+  // error surface clears.
+  fireEvent.click(view.getByRole('button', { name: '再試行' }))
+  await flush()
+  expect(instances).toHaveLength(1)
+  expect(view.queryByText(/動画を読み込めませんでした/)).toBeNull()
+  expect(view.queryByRole('button', { name: '再試行' })).toBeNull()
+})
+
+it('surfaces a player error with retry, and clears it once another video plays', async () => {
+  const { coordinator, view } = setup()
+  await flush()
+  const instance = instances[0]
+  act(() => instance.ready())
+  act(() => coordinator.startFromGesture(0))
+  act(() => instance.options.events?.onError?.({ target: instance as unknown as YT.Player, data: 150 }))
+  expect(view.container.querySelector('.player-status')).toBeNull()
+  expect(view.getByText('この動画は埋め込み再生が許可されていません。')).toBeTruthy()
+  expect(view.getByRole('button', { name: '再試行' })).toBeTruthy()
+  // Swiping to a video that does load supersedes the error.
+  act(() => instance.options.events?.onStateChange?.({ target: instance as unknown as YT.Player, data: 3 }))
+  expect(view.queryByText('この動画は埋め込み再生が許可されていません。')).toBeNull()
+  expect(view.queryByRole('button', { name: '再試行' })).toBeNull()
+})
+
+it('renders no status row or play button when paused', async () => {
+  const { coordinator, view } = setup()
+  await flush()
+  const instance = instances[0]
+  act(() => instance.ready())
+  act(() => coordinator.startFromGesture(0))
+  act(() => {
+    const target = instance as unknown as YT.Player
+    instance.options.events?.onStateChange?.({ target, data: 1 })
+    instance.options.events?.onStateChange?.({ target, data: 2 })
+  })
+  expect(view.container.querySelector('.player-status')).toBeNull()
+  expect(view.queryByRole('button', { name: '再生する' })).toBeNull()
 })

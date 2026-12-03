@@ -24,6 +24,11 @@
   "env": {
     "staging": {
       "name": "knowledge-stream-staging",
+      "vars": {
+        "ACCESS_TEAM_DOMAIN": "https://delicate-hat-b1ef.cloudflareaccess.com",
+        "ACCESS_AUD": "172f37316986fa88663b15f3268308ff0a1a4bec5354e7ca1e0c852aceaa2525",
+        "ACCESS_ADMIN_EMAILS": "luke0703.icloud.com@gmail.com"
+      },
       "d1_databases": [
         {
           "binding": "DB",
@@ -35,6 +40,11 @@
     },
     "production": {
       "name": "knowledge-stream",
+      "vars": {
+        "ACCESS_TEAM_DOMAIN": "https://delicate-hat-b1ef.cloudflareaccess.com",
+        "ACCESS_AUD": "1dbb1392bd87680054534116d3ca74836e87d2ae1b72cf5b42f868a5a8f9162f",
+        "ACCESS_ADMIN_EMAILS": "luke0703.icloud.com@gmail.com"
+      },
       "d1_databases": [
         {
           "binding": "DB",
